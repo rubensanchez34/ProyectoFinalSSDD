@@ -101,10 +101,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
 
     try
     {
-        var result = await _coordinator.RollAsync(
-            gameId,
-            playerId,
-            context.CancellationToken);
+        var result = await _coordinator.RollAsync(gameId, playerId, context.CancellationToken);
 
         return new GameReply
         {
