@@ -15,6 +15,10 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
     public GrpcGameClient(string serverAddress, HttpMessageHandler? httpHandler = null)
     {
         // inicializa y cliente gRPC con la dirección del servidor y el manejador HTTP opcional.
+        _channel = httpHandler is null
+        ? GrpcChannel.ForAddress(serverAddress)
+        : GrpcChannel.ForAddress(serverAddress, new GrpcChannelOptions { HttpHandler = httpHandler });
+    _client = new GameService.GameServiceClient(_channel);
     }
 
     public Task<CreateGameResult> CreateGameAsync(
@@ -37,6 +41,17 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
                 ParseRequiredGuid(reply.PlayerId, "jugador"): El GUID del jugador obtenido en el paso anterior.
                 state: la instantánea completa del estado inicial.
             */
+            var request = new CreateGameRequest
+        {
+            Name = name,
+            PlayerCount = playerCount
+        };
+
+        var reply = await _client.CreateGameAsync(request, cancellationToken: cancellationToken);
+        var state = ToSnapshot(reply.State);
+        var playerId = ParseRequiredGuid(reply.PlayerId, "jugador");
+
+        return new CreateGameResult(state.Id, playerId, state);
         }, cancellationToken);
 
     public Task<JoinGameResult> JoinGameAsync(string name, CancellationToken cancellationToken) =>
@@ -53,6 +68,17 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
                 La instantánea del estado obtenida en el paso 4.
                 La advertencia procesada en el paso 5.
             */
+            var request = new JoinGameRequest
+        {
+            Name = name
+        };
+
+        var reply = await _client.JoinGameAsync(request, cancellationToken: cancellationToken);
+        var playerId = ParseRequiredGuid(reply.PlayerId, "jugador");
+        var state = ToSnapshot(reply.State);
+        var warning = EmptyToNull(reply.EventDeliveryWarning);
+
+        return new JoinGameResult(playerId, state, warning);
         }, cancellationToken);
 
     public Task<GameSnapshot> GetStateAsync(Guid gameId, CancellationToken cancellationToken) =>
@@ -86,6 +112,18 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
                 La instantánea del estado.
                 La advertencia procesada.
             */
+            var request = new RollRequest
+        {
+            GameId = gameId.ToString("D"),
+            PlayerId = playerId.ToString("D")
+        };
+
+        var reply = await _client.RollAsync(request, cancellationToken: cancellationToken);
+        var returnedPlayerId = ParseRequiredGuid(reply.PlayerId, "jugador");
+        var state = ToSnapshot(reply.State);
+        var warning = EmptyToNull(reply.EventDeliveryWarning);
+
+        return new RollResult(returnedPlayerId, reply.FirstDie, reply.SecondDie, state, warning);
         }, cancellationToken);
 
     private static async Task<T> CallAsync<T>(
