@@ -22,13 +22,15 @@ builder.WebHost.ConfigureKestrel(options =>
     options.ConfigureEndpointDefaults(endpoint => endpoint.Protocols = HttpProtocols.Http2));
 
 // añadir servicios gRPC y registrar GameCoordinator y RandomDiceRoller como singleton
-
+builder.Services.AddGrpc();
+builder.Services.AddSingleton<IDiceRoller, RandomDiceRoller>();
+builder.Services.AddSingleton<GameCoordinator>();
 //--------
 
 
 await using var app = builder.Build();
 // mapear el servicio gRPC
-
+app.MapGrpcService<GameGrpcService>();
 //--------
 
 app.MapGet("/", () => "Servidor de juego gRPC.");
