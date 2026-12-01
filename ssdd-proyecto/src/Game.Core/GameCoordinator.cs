@@ -12,6 +12,8 @@ public sealed class GameCoordinator
     public GameCoordinator(IDiceRoller diceRoller, IGameEventPublisher eventPublisher)
     {
         // a completar asignación de _diceRoller y _eventPublisher
+        _diceRoller = diceRoller;
+    _eventPublisher = eventPublisher;
     }
 
     public async Task<CreateGameResult> CreateGameAsync(
@@ -30,6 +32,36 @@ public sealed class GameCoordinator
         8. Prepara y devuelve el resultado. Crea una instantánea con GameSnapshots.Create(_game) y devuelve un CreateGameResult con el identificador de partida, el identificador del jugador y la instantánea, en ese orden.
         9. Libera el semáforo. En el bloque finally, llama a _operationGate.Release() para liberarlo tanto si la operación termina correctamente como si se produce una excepción.
         */
+        await _operationGate.WaitAsync(cancellationToken);
+    try
+    {
+        lock (_stateLock)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new GameRuleException(GameError.InvalidName, "El nombre de la partida es obligatorio.");
+            }
+
+            if (playerCount is < 2 or > 4)
+            {
+                throw new GameRuleException(GameError.InvalidPlayerCount, "La partida debe tener entre 2 y 4 jugadores.");
+            }
+
+            if (_game is not null && _game.Status != GameStatus.Finished)
+            {
+                throw new GameRuleException(GameError.GameAlreadyActive, "Ya hay una partida activa.");
+            }
+
+            var initialPlayer = new PlayerState(Guid.NewGuid(), 1);
+            _game = new GameState(Guid.NewGuid(), name.Trim(), playerCount, initialPlayer);
+
+            return new CreateGameResult(_game.Id, initialPlayer.Id, GameSnapshots.Create(_game));
+        }
+    }
+    finally
+    {
+        _operationGate.Release();
+    }
     }
 
     public async Task<JoinGameResult> JoinGameAsync(
@@ -39,6 +71,7 @@ public sealed class GameCoordinator
         /*
         1. Espera el acceso a la operación. Adquiere _operationGate de forma asíncrona con WaitAsync, pasando cancellationToken.
         */
+        await _operationGate.WaitAsync(cancellationToken);
         try{
         /*
         2. Prepara las variables. Dentro de un bloque try, declara una variable result de tipo JoinGameResult y una lista de solo lectura events de tipo GameEvent.
@@ -54,7 +87,40 @@ public sealed class GameCoordinator
             Si todavía quedan plazas, asigna una lista vacía a events.
         7. Prepara el resultado. Crea un JoinGameResult con el identificador del nuevo jugador y una instantánea obtenida mediante GameSnapshots.Create(game); guárdalo en result.
         */
+        JoinGameResult result;
+        IReadOnlyList<GameEvent> events;
 
+        lock (_stateLock)
+        {
+            var game = GetGameByName(gameName);
+            if (game.Status != GameStatus.WaitingForPlayers)
+            {
+                throw new GameRuleException(GameError.GameFull, "La partida ya no admite jugadores.");
+            }
+
+            var player = new PlayerState(Guid.NewGuid(), game.Players.Count + 1);
+            game.Players.Add(player);
+            game.PlayersById[player.Id] = player;
+            game.TurnOrder.Enqueue(player);
+
+            if (game.Players.Count == game.Capacity)
+            {
+                game.Status = GameStatus.InProgress;
+                game.NotifyTurnChanged();
+                game.TurnOrder.TryPeek(out var firstPlayer);
+                events =
+                [
+                    new TurnChangedEvent(game.Id, firstPlayer?.Number, null),
+                    new ScoresUpdatedEvent(game.Id, GameSnapshots.CreateScores(game), null)
+                ];
+            }
+            else
+            {
+                events = [];
+            }
+
+            result = new JoinGameResult(player.Id, GameSnapshots.Create(game));
+        }
             
             var deliveryWarning = await PublishEventsAsync(events, cancellationToken);
             return result with { EventDeliveryWarning = deliveryWarning };
