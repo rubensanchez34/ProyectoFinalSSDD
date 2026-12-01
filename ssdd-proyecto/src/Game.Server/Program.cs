@@ -8,11 +8,11 @@ var builder = WebApplication.CreateBuilder(args);
     2. Crear instancia de RabbitGameEventPublisher con la configuración cargada.
     3. Llamar a InitializeAsync() para inicializar la conexión y el canal de RabbitMQ.
     4. Resgistrar RabbitGameEventPublisher como singleton en el contenedor de servicios, con el evento de publicación creado.
-
-
-
-
 */
+var rabbitOptions = RabbitMqConnectionOptions.FromConfiguration(builder.Configuration);
+await using var eventPublisher = new RabbitGameEventPublisher(rabbitOptions);
+await eventPublisher.InitializeAsync();
+builder.Services.AddSingleton<IGameEventPublisher>(eventPublisher);
 
 var serverAddress = Environment.GetEnvironmentVariable("GAME_SERVER_URL") ?? "http://localhost:5000";
 
