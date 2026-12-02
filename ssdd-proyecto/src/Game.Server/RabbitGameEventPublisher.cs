@@ -41,7 +41,11 @@ public sealed class RabbitGameEventPublisher(RabbitMqConnectionOptions options)
         {
             var channel = await GetChannelAsync(cancellationToken);
             // Publicar el mensaje en el exchange con la routing key y el body del mensaje.
-
+            await channel.BasicPublishAsync(
+                exchange: ExchangeName,
+                routingKey: message.RoutingKey,
+                body: message.Body,
+                cancellationToken: cancellationToken);
             //--------
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -90,6 +94,22 @@ public sealed class RabbitGameEventPublisher(RabbitMqConnectionOptions options)
             4. y declara el exchange. 
             Si ocurre un error, se liberan los recursos y se lanza la excepción.
              */
+            var factory = new ConnectionFactory
+                    {
+                        HostName = ConnectionOptions.Host,
+                        Port = ConnectionOptions.Port,
+                        UserName = ConnectionOptions.UserName,
+                        Password = ConnectionOptions.Password
+                    };
+
+                    _connection = await factory.CreateConnectionAsync(cancellationToken);
+                    _channel = await _connection.CreateChannelAsync(cancellationToken: cancellationToken);
+                    await _channel.ExchangeDeclareAsync(
+                        exchange: ExchangeName,
+                        type: ExchangeType.Topic,
+                        durable: true,
+                        autoDelete: false,
+                        cancellationToken: cancellationToken);
             
                 return _channel;
             }
@@ -101,8 +121,10 @@ public sealed class RabbitGameEventPublisher(RabbitMqConnectionOptions options)
                     _channel = null;
                 }
 
+                if (_connection is not null) {
                 await _connection.DisposeAsync();
                 _connection = null;
+                }
                 throw;
             }
         }
