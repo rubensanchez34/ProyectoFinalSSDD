@@ -52,10 +52,10 @@ public sealed class GameCoordinator
                 throw new GameRuleException(GameError.GameAlreadyActive, "Ya hay una partida activa.");
             }
 
-            var initialPlayer = new PlayerState(Guid.NewGuid(), 1);
-            _game = new GameState(Guid.NewGuid(), name.Trim(), playerCount, initialPlayer);
+            var jugadorInicial = new PlayerState(Guid.NewGuid(), 1);
+            _game = new GameState(Guid.NewGuid(), name.Trim(), playerCount, jugadorInicial);
 
-            return new CreateGameResult(_game.Id, initialPlayer.Id, GameSnapshots.Create(_game));
+            return new CreateGameResult(_game.Id, jugadorInicial.Id, GameSnapshots.Create(_game));
         }
     }
     finally
