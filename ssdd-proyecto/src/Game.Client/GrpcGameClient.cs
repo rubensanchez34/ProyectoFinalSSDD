@@ -7,7 +7,7 @@ using ProtoGameStatus = Game.Contracts.GameStatus;
 
 namespace Game.Client;
 
-public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
+public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable // Esta clase coge las acciones del jugador, las empaqueta en peticiones gRPC, las envía al servidor y recibe el GameReply de vuelta.
 {
     private readonly GrpcChannel _channel;
     private readonly GameService.GameServiceClient _client;
@@ -16,9 +16,9 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
     {
         // inicializa y cliente gRPC con la dirección del servidor y el manejador HTTP opcional.
         _channel = httpHandler is null
-        ? GrpcChannel.ForAddress(serverAddress)
-        : GrpcChannel.ForAddress(serverAddress, new GrpcChannelOptions { HttpHandler = httpHandler });
-    _client = new GameService.GameServiceClient(_channel);
+        ? GrpcChannel.ForAddress(serverAddress) // Si httpHandler es null, crea un canal gRPC con la dirección del servidor.
+        : GrpcChannel.ForAddress(serverAddress, new GrpcChannelOptions { HttpHandler = httpHandler }); // Si httpHandler no es null, crea un canal gRPC con la dirección del servidor y el manejador HTTP proporcionado.
+    _client = new GameService.GameServiceClient(_channel); // Crea un cliente gRPC para el servicio GameService usando el canal creado.
     }
 
     public Task<CreateGameResult> CreateGameAsync(
@@ -26,7 +26,7 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
         int playerCount,
         CancellationToken cancellationToken) =>
         CallAsync(async () =>
-        {
+        { 
             /*
             1. Prepara la solicitud gRPC. Crea un objeto CreateGameRequest y asigna:
                 A Name, el nombre de la partida recibido en el parámetro name.
@@ -47,8 +47,8 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
             PlayerCount = playerCount
         };
 
-        var reply = await _client.CreateGameAsync(request, cancellationToken: cancellationToken);
-        var state = ToSnapshot(reply.State);
+        var reply = await _client.CreateGameAsync(request, cancellationToken: cancellationToken); // cancellationToken a la izq de : es el nombre del 4to parámetro del método gRPC, a la dcha es el valor que recibe como parámetro
+        var state = ToSnapshot(reply.State); // Convierte el estado recibido en la respuesta gRPC a un GameSnapshot con los modelos de la aplicación
         var playerId = ParseRequiredGuid(reply.PlayerId, "jugador");
 
         return new CreateGameResult(state.Id, playerId, state);
@@ -76,7 +76,7 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
         var reply = await _client.JoinGameAsync(request, cancellationToken: cancellationToken);
         var playerId = ParseRequiredGuid(reply.PlayerId, "jugador");
         var state = ToSnapshot(reply.State);
-        var warning = EmptyToNull(reply.EventDeliveryWarning);
+        var warning = EmptyToNull(reply.EventDeliveryWarning); // emptyToNull convierte la advertencia que viene del servidor en null si está vacia o solo contiene espacios
 
         return new JoinGameResult(playerId, state, warning);
         }, cancellationToken);
@@ -119,14 +119,16 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
         };
 
         var reply = await _client.RollAsync(request, cancellationToken: cancellationToken);
-        var returnedPlayerId = ParseRequiredGuid(reply.PlayerId, "jugador");
+        var servidorPlayerId = ParseRequiredGuid(reply.PlayerId, "jugador");
+        var firstDie = reply.FirstDie;
+        var secondDie = reply.SecondDie;
         var state = ToSnapshot(reply.State);
         var warning = EmptyToNull(reply.EventDeliveryWarning);
 
-        return new RollResult(returnedPlayerId, reply.FirstDie, reply.SecondDie, state, warning);
+        return new RollResult(servidorPlayerId, firstDie, secondDie, state, warning);
         }, cancellationToken);
 
-    private static async Task<T> CallAsync<T>(
+    private static async Task<T> CallAsync<T>( // Ejecuta la llamada gRPC y convierte los errores del servidor (RpcException) en una GameClientException, salvo que la cancelación la haya pedido el propio cliente
         Func<Task<T>> call,
         CancellationToken cancellationToken)
     {
@@ -144,7 +146,7 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
         }
     }
 
-    private static GameSnapshot ToSnapshot(Game.Contracts.GameState? state)
+    private static GameSnapshot ToSnapshot(Game.Contracts.GameState? state) // Convierte el estado de la partida de formato gRPC (GameState) al modelo interno de la aplicación (GameSnapshot).
     {
         if (state is null)
         {
@@ -174,7 +176,7 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
             ParseOptionalGuid(state.WinnerId, "ganador"));
     }
 
-    private static Guid ParseRequiredGuid(string value, string valueName) =>
+    private static Guid ParseRequiredGuid(string value, string valueName) => // Estos métodos traducen los tipos de datos de los métodos anteriores
         Guid.TryParse(value, out var result)
             ? result
             : throw new InvalidDataException($"El servidor devolvió un identificador de {valueName} inválido.");
@@ -185,7 +187,7 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
     private static string? EmptyToNull(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;
 
-    public ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() // Cierra la conexión
     {
         _channel.Dispose();
         return ValueTask.CompletedTask;
