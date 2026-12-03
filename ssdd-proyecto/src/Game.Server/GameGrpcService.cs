@@ -17,7 +17,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
     }
 
     public override async Task<GameReply> CreateGame(
-        CreateGameRequest request,
+        CreateGameRequest request, // request es el mensaje de solicitud gRPC que contiene los datos de la partida a la que se quiere unir
         ServerCallContext context)
     {
         try
@@ -26,7 +26,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
             var result = await _coordinator.CreateGameAsync(request.Name, request.PlayerCount, context.CancellationToken);
 
             // convertir State con ToContract y devolver State + PlayerId
-            return new GameReply {State = ToContract(result.State), PlayerId = result.PlayerId.ToString("D")};
+            return new GameReply {State = ToContract(result.State), PlayerId = result.PlayerId.ToString("D")}; // Crea el mensaje de respuesta, traduce el estado interno de la partida y convierte el guid del jugador a string
         }  
         catch (GameRuleException exception)
         {
@@ -41,7 +41,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
         try
         {
             // llamar JoinGameAsync
-                 var result = await _coordinator.JoinGameAsync(request.Name, context.CancellationToken);
+                 var result = await _coordinator.JoinGameAsync(request.Name, context.CancellationToken); // Llama a JoinGameAsync pasandole el nombre de la partida por parámetro para unirse
             //--------
 
             return new GameReply
@@ -49,7 +49,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
                 State = ToContract(result.State),
                 PlayerId = result.PlayerId.ToString("D"),
 
-                EventDeliveryWarning = result.EventDeliveryWarning ?? string.Empty
+                EventDeliveryWarning = result.EventDeliveryWarning ?? string.Empty // Si no hay advertencia de entrega de eventos, devuelve una cadena vacía, es una propiedad opcional en GameReply
             };
         }
         catch (GameRuleException exception)
@@ -71,7 +71,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
         {
             return Task.FromResult(new GameReply
             {
-                State = ToContract(_coordinator.GetState(gameId))
+                State = ToContract(_coordinator.GetState(gameId)) // En vez de devolver result.State, llama directamente al coordinador para obtener el estado
             });
         }
         catch (GameRuleException exception)
@@ -89,26 +89,26 @@ public sealed class GameGrpcService : GameService.GameServiceBase
         4. Construye la respuesta con el estado convertido al contrato, el identificador del jugador en formato GUID D y los valores de ambos dados. Incluye la advertencia de entrega de eventos; si no existe, usa una cadena vacía.
         5. Si el coordinador lanza una excepción de reglas del juego, conviértela en una excepción gRPC mediante ToRpcException y propágala.
         */
-        if (!Guid.TryParse(request.GameId, out var gameId))
+        if (!Guid.TryParse(request.GameId, out var gameId)) // Paso a Guid el id de la partida y si tiene formato válido lo almacena en gameId, si no es válido lanza una excepción gRPC con el mensaje de error
     {
         throw new RpcException(new Status(StatusCode.InvalidArgument, "El identificador de partida no es válido."));
     }
 
-    if (!Guid.TryParse(request.PlayerId, out var playerId))
+    if (!Guid.TryParse(request.PlayerId, out var playerId)) // Comprueba que el id del jugador sea válido
     {
         throw new RpcException(new Status(StatusCode.InvalidArgument, "El identificador de jugador no es válido."));
     }
 
     try
     {
-        var result = await _coordinator.RollAsync(gameId, playerId, context.CancellationToken);
+        var result = await _coordinator.RollAsync(gameId, playerId, context.CancellationToken); // Llama a RollAsync del coordinador para lanzar los dados pasandole el id de la partida y el id del jugador
 
         return new GameReply
         {
             State = ToContract(result.State),
             PlayerId = playerId.ToString("D"),
-            FirstDie = result.FirstDie,
-            SecondDie = result.SecondDie,
+            FirstDie = result.FirstDie, // Primer dado del jugador
+            SecondDie = result.SecondDie, // Segundo dado del jugador
             EventDeliveryWarning = result.EventDeliveryWarning ?? string.Empty
         };
     }
@@ -118,7 +118,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
     }
     }
 
-    private static Game.Contracts.GameState ToContract(GameSnapshot state)
+    private static Game.Contracts.GameState ToContract(GameSnapshot state) // Convierte el estado de la partida (GameSnapshot) al formato GameState de gRPC para poder enviarlo en la respuesta
     {
         var result = new Game.Contracts.GameState
         {
@@ -146,7 +146,7 @@ public sealed class GameGrpcService : GameService.GameServiceBase
         return result;
     }
 
-    private static RpcException ToRpcException(GameRuleException exception)
+    private static RpcException ToRpcException(GameRuleException exception) // Convierte las excepciones de lógica del juego (GameRuleException) en excepciones gRPC con su código de estado correspondiente
     {
         var status = exception.Error switch
         {
