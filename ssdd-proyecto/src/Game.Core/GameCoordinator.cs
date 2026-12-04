@@ -107,10 +107,10 @@ public sealed class GameCoordinator
             {
                 game.Status = GameStatus.InProgress;
                 game.NotifyTurnChanged();
-                game.TurnOrder.TryPeek(out var firstPlayer);
-                events =
+                game.TurnOrder.TryPeek(out var primerJugador);
+                events = // // Consulta el primer jugador sin sacarlo de la cola y prepara los eventos iniciales (turno y puntuación) para RabbitMQ.
                 [
-                    new TurnChangedEvent(game.Id, firstPlayer?.Number, null),
+                    new TurnChangedEvent(game.Id, primerJugador?.Number, null),
                     new ScoresUpdatedEvent(game.Id, GameSnapshots.CreateScores(game), null)
                 ];
             }
