@@ -23,7 +23,7 @@ builder.WebHost.ConfigureKestrel(options =>
 
 // añadir servicios gRPC y registrar GameCoordinator y RandomDiceRoller como singleton
 builder.Services.AddGrpc();
-builder.Services.AddSingleton<IDiceRoller, RandomDiceRoller>();
+builder.Services.AddSingleton<IDiceRoller, RandomDiceRoller>(); // Crea un único generador de dados aleatorios para todo el servidor, nos pide la interffaz IDiceRoller y entregamos un RandomDiceRoller
 builder.Services.AddSingleton<GameCoordinator>();
 //--------
 
